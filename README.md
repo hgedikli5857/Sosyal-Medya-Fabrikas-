@@ -71,10 +71,19 @@ python -m src.cli post --image "https://.../foto.jpg" --caption "Merhaba 🌿 #w
 # Çoklu görselli (carousel) gönderi
 python -m src.cli carousel --images a.jpg b.jpg c.jpg --caption "Galeri"
 
+# Video / Reels paylaş
+python -m src.cli reel --video "https://.../video.mp4" --caption "Yeni Reel 🎬"
+
+# Analitik özet raporu (son gönderilerin istatistikleri)
+python -m src.cli report --limit 10
+
 # Yorumları gör / yanıtla / sil
 python -m src.cli comments <MEDIA_ID>
 python -m src.cli reply <COMMENT_ID> "Teşekkürler! 🙏"
 python -m src.cli delete-comment <COMMENT_ID>
+
+# Bir gönderideki yorumlara toplu (otomatik) yanıt
+python -m src.cli auto-reply <MEDIA_ID> "Teşekkürler! DM'den detay yazabilirsin 🌿" --limit 20
 
 # DM
 python -m src.cli conversations

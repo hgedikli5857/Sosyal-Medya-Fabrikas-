@@ -71,6 +71,35 @@ def cmd_carousel(args) -> None:
     _print(res)
 
 
+def cmd_reel(args) -> None:
+    res = InstagramManager().create_video_post(
+        args.video, args.caption or "", as_reel=not args.feed
+    )
+    console.print("[green]Video yayinlandi.[/]")
+    _print(res)
+
+
+def cmd_report(args) -> None:
+    report = InstagramManager().analytics_report(limit=args.limit)
+    table = Table(title=f"Analitik Ozet - son {report['gonderi_sayisi']} gonderi")
+    cols = sorted({k for r in report["gonderiler"] for k in r if k not in ("media_id", "caption")})
+    table.add_column("Gonderi", style="white")
+    for c in cols:
+        table.add_column(c, style="cyan", justify="right")
+    for r in report["gonderiler"]:
+        table.add_row(r.get("caption", "")[:40], *[str(r.get(c, "-")) for c in cols])
+    console.print(table)
+    console.print("[bold]Toplam:[/]")
+    _print(report["toplam"])
+
+
+def cmd_auto_reply(args) -> None:
+    results = InstagramManager().auto_reply_comments(
+        args.media_id, args.message, limit=args.limit
+    )
+    _print(results)
+
+
 def cmd_comments(args) -> None:
     _print(InstagramManager().get_comments(args.media_id))
 
@@ -124,6 +153,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--images", nargs="+", required=True)
     p.add_argument("--caption", default="")
 
+    p = sub.add_parser("reel", help="Video / Reels paylas")
+    p.add_argument("--video", required=True, help="Halka acik video URL'si")
+    p.add_argument("--caption", default="")
+    p.add_argument("--feed", action="store_true", help="Reels yerine normal video olarak paylas")
+
+    p = sub.add_parser("report", help="Son gonderilerin analitik ozeti")
+    p.add_argument("--limit", type=int, default=10)
+
+    p = sub.add_parser("auto-reply", help="Bir gonderideki yorumlara toplu yanit ver")
+    p.add_argument("media_id")
+    p.add_argument("message")
+    p.add_argument("--limit", type=int, default=None, help="En fazla kac yoruma yanit verilsin")
+
     p = sub.add_parser("comments", help="Bir gonderinin yorumlarini goster")
     p.add_argument("media_id")
 
@@ -155,6 +197,9 @@ _HANDLERS = {
     "insights": cmd_insights,
     "post": cmd_post,
     "carousel": cmd_carousel,
+    "reel": cmd_reel,
+    "report": cmd_report,
+    "auto-reply": cmd_auto_reply,
     "comments": cmd_comments,
     "reply": cmd_reply,
     "delete-comment": cmd_delete_comment,

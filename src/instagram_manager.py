@@ -27,6 +27,10 @@ TOOL_LIST_CONVERSATIONS = "INSTAGRAM_LIST_ALL_CONVERSATIONS"
 TOOL_LIST_MESSAGES = "INSTAGRAM_LIST_ALL_MESSAGES"
 TOOL_SEND_MESSAGE = "INSTAGRAM_SEND_TEXT_MESSAGE"
 
+# Video icin, konteyner olusturma araci genelde ayni; media_type=REELS/VIDEO ile calisir.
+# Hesabinda ayri bir video araci varsa `discover` ciktisindan buraya yaz.
+TOOL_CREATE_VIDEO_CONTAINER = TOOL_CREATE_MEDIA_CONTAINER
+
 
 class InstagramError(RuntimeError):
     """Composio arac cagrisi basarisiz oldugunda firlatilir."""
@@ -145,9 +149,97 @@ class InstagramManager:
             TOOL_PUBLISH_MEDIA, self._with_account({"creation_id": creation_id})
         )
 
+    def create_video_post(
+        self, video_url: str, caption: str = "", as_reel: bool = True
+    ) -> Any:
+        """Video / Reels paylasir. Video islenmesi zaman aldigi icin
+        yayinlamadan once durumu bekler."""
+        media_type = "REELS" if as_reel else "VIDEO"
+        container = self._execute(
+            TOOL_CREATE_VIDEO_CONTAINER,
+            self._with_account(
+                {"video_url": video_url, "caption": caption, "media_type": media_type}
+            ),
+        )
+        creation_id = _extract_id(container)
+        if not creation_id:
+            raise InstagramError(f"Video konteyneri olusturulamadi: {container}")
+        self._wait_until_ready(creation_id)
+        return self._execute(
+            TOOL_PUBLISH_MEDIA, self._with_account({"creation_id": creation_id})
+        )
+
+    def _wait_until_ready(
+        self, creation_id: str, timeout: int = 300, poll: int = 5
+    ) -> None:
+        """Video konteyneri 'FINISHED' olana kadar bekler."""
+        import time
+
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                status = self._execute(
+                    TOOL_GET_POST_STATUS, {"creation_id": creation_id}
+                )
+            except InstagramError:
+                return  # durum araci yoksa bekleme yapmadan devam et
+            code = _find_status(status)
+            if code == "FINISHED":
+                return
+            if code == "ERROR":
+                raise InstagramError(f"Video islenirken hata: {status}")
+            time.sleep(poll)
+
+    # -- Analitik raporu ---------------------------------------------------
+    def analytics_report(self, limit: int = 10) -> dict[str, Any]:
+        """Son gonderilerin istatistiklerini toplayip ozet rapor uretir."""
+        media = self.list_media(limit=limit)
+        items = _as_list(media)
+        rows: list[dict[str, Any]] = []
+        for item in items:
+            media_id = _extract_id(item) or item.get("id") if isinstance(item, dict) else None
+            if not media_id:
+                continue
+            try:
+                insights = self.get_media_insights(str(media_id))
+            except InstagramError:
+                insights = {}
+            metrics = _flatten_insights(insights)
+            rows.append(
+                {
+                    "media_id": media_id,
+                    "caption": (item.get("caption", "") if isinstance(item, dict) else "")[:60],
+                    **metrics,
+                }
+            )
+        totals: dict[str, int] = {}
+        for row in rows:
+            for key, val in row.items():
+                if isinstance(val, (int, float)):
+                    totals[key] = totals.get(key, 0) + int(val)
+        return {"gonderi_sayisi": len(rows), "toplam": totals, "gonderiler": rows}
+
     # -- Yorum yonetimi ----------------------------------------------------
     def get_comments(self, media_id: str) -> Any:
         return self._execute(TOOL_GET_COMMENTS, {"media_id": media_id})
+
+    def auto_reply_comments(
+        self, media_id: str, message: str, limit: int | None = None
+    ) -> list[dict[str, Any]]:
+        """Bir gonderideki yorumlara ayni sablon mesajla yanit verir.
+        Basit ve guvenli: sadece verilen mesaji, yanitlanacak yorumlara gonderir."""
+        comments = _as_list(self.get_comments(media_id))
+        results: list[dict[str, Any]] = []
+        for comment in comments[: limit or len(comments)]:
+            cid = _extract_id(comment) if isinstance(comment, dict) else None
+            if not cid:
+                continue
+            try:
+                self.reply_comment(str(cid), message)
+                results.append({"comment_id": cid, "durum": "yanitlandi"})
+            except InstagramError as exc:
+                results.append({"comment_id": cid, "durum": f"hata: {exc}"})
+        return results
 
     def reply_comment(self, comment_id: str, message: str) -> Any:
         return self._execute(
@@ -181,6 +273,52 @@ def _extract_id(data: Any) -> str | None:
         if "data" in data:
             return _extract_id(data["data"])
     return None
+
+
+def _as_list(data: Any) -> list[Any]:
+    """Composio yanitindan bir liste cikarir (data/items/comments/... altindan)."""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ("data", "items", "comments", "media", "results"):
+            val = data.get(key)
+            if isinstance(val, list):
+                return val
+            if isinstance(val, dict):
+                nested = _as_list(val)
+                if nested:
+                    return nested
+    return []
+
+
+def _find_status(data: Any) -> str | None:
+    """Video islenme durumunu (FINISHED/IN_PROGRESS/ERROR) bulur."""
+    if isinstance(data, dict):
+        for key in ("status_code", "status"):
+            if key in data and isinstance(data[key], str):
+                return data[key].upper()
+        if "data" in data:
+            return _find_status(data["data"])
+    return None
+
+
+def _flatten_insights(data: Any) -> dict[str, int]:
+    """Insights yanitini {metrik_adi: deger} sozlugune cevirir."""
+    metrics: dict[str, int] = {}
+    items = _as_list(data)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        values = item.get("values")
+        value = None
+        if isinstance(values, list) and values and isinstance(values[0], dict):
+            value = values[0].get("value")
+        elif "value" in item:
+            value = item.get("value")
+        if name and isinstance(value, (int, float)):
+            metrics[str(name)] = int(value)
+    return metrics
 
 
 def _normalize_tool_list(tools: Any) -> list[dict[str, Any]]:
