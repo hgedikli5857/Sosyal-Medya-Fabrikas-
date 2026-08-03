@@ -1,0 +1,30 @@
+# Icerik takvimi ornegi
+# Her gonderi icin:
+#   id       : (istege bagli) benzersiz kimlik; verilmezse otomatik uretilir
+#   time     : ISO 8601 formatinda yayin zamani (ornek: 2026-08-05T09:00:00)
+#              -> zamani gecmis veya bos olan gonderiler ilk kontrolde yayinlanir
+#   caption  : gonderi metni (hashtag'ler dahil)
+#   image    : tek gorsel icin halka acik URL
+#   images   : carousel (coklu gorsel) icin URL listesi
+#
+# Not: Gorseller Instagram tarafindan indirilebilecek, halka acik URL'ler olmalidir.
+
+posts:
+  - id: tanitim-01
+    time: "2026-08-05T09:00:00"
+    caption: |
+      Saglikli yasama ilk adim bugun! 🌿
+      Enerjini yukseltmenin dogal yolu.
+      #saglik #wellness #dogalyasam
+    image: "https://ornek.com/gorseller/wellness-01.jpg"
+
+  - id: galeri-01
+    time: "2026-08-06T18:30:00"
+    caption: |
+      Gununu guzellestirecek 3 ipucu 💪
+      Kaydir ve kesfet!
+      #motivasyon #saglikliyasam
+    images:
+      - "https://ornek.com/gorseller/ipucu-1.jpg"
+      - "https://ornek.com/gorseller/ipucu-2.jpg"
+      - "https://ornek.com/gorseller/ipucu-3.jpg"

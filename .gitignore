@@ -1,0 +1,19 @@
+# Ortam degiskenleri / gizli anahtarlar
+.env
+.env.local
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Zamanlayici durum dosyasi
+content/.published_state.json
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
